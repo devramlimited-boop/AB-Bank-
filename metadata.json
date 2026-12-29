@@ -1,0 +1,6 @@
+{
+  "name": "Shohoj Loan",
+  "description": "Digital loan platform with bKash & Nagad payment gateways, EMI calculator, KYC application tracking, and a live Admin Panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

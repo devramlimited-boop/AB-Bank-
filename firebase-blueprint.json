@@ -1,0 +1,191 @@
+{
+  "entities": {
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global application, fee, and payment gateway configuration managed exclusively by admins.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string", "description": "Displayed brand title" },
+        "tagline": { "type": "string", "description": "Hero subtitle" },
+        "noticeBanner": { "type": "string", "description": "Live announcement banner on Home screen" },
+        "maintenanceEnabled": { "type": "boolean", "description": "When true, pauses new loan applications" },
+        "supportPhone": { "type": "string", "description": "Support hotline number" },
+        "supportEmail": { "type": "string", "description": "Support email address" },
+        "minCreditScore": { "type": "integer", "description": "Minimum recommended score" },
+        "processingFeePercent": { "type": "number", "description": "Default processing fee percentage" },
+        "lateFeePercent": { "type": "number", "description": "Late repayment penalty percentage" },
+        "bkashEnabled": { "type": "boolean", "description": "Toggle bKash payment gateway" },
+        "bkashMerchantNumber": { "type": "string", "description": "Public bKash merchant number" },
+        "bkashMode": { "type": "string", "enum": ["sandbox", "live"], "description": "bKash gateway environment" },
+        "bkashCallbackBaseUrl": { "type": "string", "description": "Optional HTTPS backend proxy base URL for bKash" },
+        "nagadEnabled": { "type": "boolean", "description": "Toggle Nagad payment gateway" },
+        "nagadMerchantNumber": { "type": "string", "description": "Public Nagad merchant number" },
+        "nagadMode": { "type": "string", "enum": ["sandbox", "live"], "description": "Nagad gateway environment" },
+        "nagadCallbackBaseUrl": { "type": "string", "description": "Optional HTTPS backend proxy base URL for Nagad" },
+        "updatedBy": { "type": "string", "description": "UID of admin who last updated config" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "appName", "tagline", "noticeBanner", "maintenanceEnabled",
+        "supportPhone", "supportEmail", "minCreditScore",
+        "processingFeePercent", "lateFeePercent",
+        "bkashEnabled", "bkashMerchantNumber", "bkashMode",
+        "nagadEnabled", "nagadMerchantNumber", "nagadMode",
+        "updatedBy", "updatedAt"
+      ]
+    },
+    "LoanProduct": {
+      "title": "LoanProduct",
+      "description": "Loan package definitions dynamically managed by admins.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "minAmount": { "type": "integer" },
+        "maxAmount": { "type": "integer" },
+        "interestRateAnnual": { "type": "number" },
+        "minTenureMonths": { "type": "integer" },
+        "maxTenureMonths": { "type": "integer" },
+        "processingFeePercent": { "type": "number" },
+        "category": { "type": "string", "enum": ["personal", "business", "education", "emergency"] },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "title", "description", "minAmount", "maxAmount",
+        "interestRateAnnual", "minTenureMonths", "maxTenureMonths",
+        "processingFeePercent", "category", "active", "sortOrder",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private borrower profile and KYC data isolated to the owner and admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "nidNumber": { "type": "string" },
+        "occupation": { "type": "string" },
+        "monthlyIncome": { "type": "integer" },
+        "address": { "type": "string" },
+        "preferredWallet": { "type": "string", "enum": ["bkash", "nagad"] },
+        "walletNumber": { "type": "string" },
+        "kycStatus": { "type": "string", "enum": ["unverified", "pending", "verified", "rejected"] },
+        "creditLimit": { "type": "integer" },
+        "totalBorrowed": { "type": "integer" },
+        "totalRepaid": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "fullName", "email", "phone", "nidNumber",
+        "occupation", "monthlyIncome", "address", "preferredWallet",
+        "walletNumber", "kycStatus", "creditLimit", "totalBorrowed",
+        "totalRepaid", "createdAt", "updatedAt"
+      ]
+    },
+    "LoanApplication": {
+      "title": "LoanApplication",
+      "description": "User loan applications and active repayment balance records.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "applicantName": { "type": "string" },
+        "applicantPhone": { "type": "string" },
+        "productId": { "type": "string" },
+        "productTitle": { "type": "string" },
+        "principalAmount": { "type": "integer" },
+        "interestRateAnnual": { "type": "number" },
+        "tenureMonths": { "type": "integer" },
+        "processingFee": { "type": "integer" },
+        "monthlyEmi": { "type": "integer" },
+        "totalPayable": { "type": "integer" },
+        "paidAmount": { "type": "integer" },
+        "remainingAmount": { "type": "integer" },
+        "purpose": { "type": "string" },
+        "disbursementMethod": { "type": "string", "enum": ["bkash", "nagad"] },
+        "disbursementNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "disbursed", "repaid", "rejected", "cancelled"] },
+        "adminNote": { "type": "string" },
+        "trxRef": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "applicantName", "applicantPhone", "productId", "productTitle",
+        "principalAmount", "interestRateAnnual", "tenureMonths", "processingFee",
+        "monthlyEmi", "totalPayable", "paidAmount", "remainingAmount", "purpose",
+        "disbursementMethod", "disbursementNumber", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "PaymentTransaction": {
+      "title": "PaymentTransaction",
+      "description": "Real bKash and Nagad payment gateway transactions and repayment submissions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "loanId": { "type": "string" },
+        "gateway": { "type": "string", "enum": ["bkash", "nagad"] },
+        "paymentType": { "type": "string", "enum": ["repayment", "processing_fee", "disbursement"] },
+        "amount": { "type": "integer" },
+        "senderNumber": { "type": "string" },
+        "gatewayPaymentId": { "type": "string" },
+        "trxId": { "type": "string" },
+        "gatewayMode": { "type": "string", "enum": ["api_gateway", "sandbox_api", "manual_trx"] },
+        "status": { "type": "string", "enum": ["initiated", "submitted", "verified", "failed", "rejected"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "userName", "loanId", "gateway", "paymentType", "amount",
+        "senderNumber", "gatewayPaymentId", "trxId", "gatewayMode", "status",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized admin UID registry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/app_config/{configId}": {
+      "schema": { "$ref": "AppConfig" },
+      "description": "Global platform configuration controlled by admins."
+    },
+    "/loan_products/{productId}": {
+      "schema": { "$ref": "LoanProduct" },
+      "description": "Available digital loan products managed by admins."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Borrower profile and KYC information isolated per user."
+    },
+    "/loans/{loanId}": {
+      "schema": { "$ref": "LoanApplication" },
+      "description": "Loan applications and active loan balances."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "PaymentTransaction" },
+      "description": "bKash and Nagad gateway transactions and repayment records."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Registry of delegated admin users."
+    }
+  }
+}

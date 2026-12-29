@@ -1,0 +1,418 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Helpers
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             'email' in request.auth.token &&
+             request.auth.token.email == 'devramlimited@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidGateway(g) {
+      return g in ['bkash', 'nagad'];
+    }
+
+    function isValidUrlOrEmpty(u) {
+      return u is string && u.size() <= 300 && (u.size() == 0 || u.matches('^https://.*'));
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidAppConfig(data) {
+      return data.appName is string && data.appName.size() >= 2 && data.appName.size() <= 40 &&
+             data.tagline is string && data.tagline.size() <= 120 &&
+             data.noticeBanner is string && data.noticeBanner.size() <= 240 &&
+             data.maintenanceEnabled is bool &&
+             data.supportPhone is string && data.supportPhone.size() <= 25 &&
+             data.supportEmail is string && data.supportEmail.size() <= 100 &&
+             data.minCreditScore is int && data.minCreditScore >= 0 && data.minCreditScore <= 1000 &&
+             data.processingFeePercent is number && data.processingFeePercent >= 0 && data.processingFeePercent <= 25 &&
+             data.lateFeePercent is number && data.lateFeePercent >= 0 && data.lateFeePercent <= 25 &&
+             data.bkashEnabled is bool &&
+             data.bkashMerchantNumber is string && data.bkashMerchantNumber.size() <= 25 &&
+             data.bkashMode in ['sandbox', 'live'] &&
+             (!('bkashCallbackBaseUrl' in data) || isValidUrlOrEmpty(data.bkashCallbackBaseUrl)) &&
+             data.nagadEnabled is bool &&
+             data.nagadMerchantNumber is string && data.nagadMerchantNumber.size() <= 25 &&
+             data.nagadMode in ['sandbox', 'live'] &&
+             (!('nagadCallbackBaseUrl' in data) || isValidUrlOrEmpty(data.nagadCallbackBaseUrl)) &&
+             data.updatedBy is string && data.updatedBy.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLoanProduct(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+             data.description is string && data.description.size() <= 400 &&
+             data.minAmount is int && data.minAmount >= 500 && data.minAmount <= 10000000 &&
+             data.maxAmount is int && data.maxAmount >= data.minAmount && data.maxAmount <= 10000000 &&
+             data.interestRateAnnual is number && data.interestRateAnnual >= 0 && data.interestRateAnnual <= 100 &&
+             data.minTenureMonths is int && data.minTenureMonths >= 1 && data.minTenureMonths <= 120 &&
+             data.maxTenureMonths is int && data.maxTenureMonths >= data.minTenureMonths && data.maxTenureMonths <= 120 &&
+             data.processingFeePercent is number && data.processingFeePercent >= 0 && data.processingFeePercent <= 25 &&
+             data.category in ['personal', 'business', 'education', 'emergency'] &&
+             data.active is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() <= 100 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.phone is string && data.phone.size() <= 25 &&
+             data.nidNumber is string && data.nidNumber.size() <= 30 &&
+             data.occupation is string && data.occupation.size() <= 80 &&
+             data.monthlyIncome is int && data.monthlyIncome >= 0 && data.monthlyIncome <= 100000000 &&
+             data.address is string && data.address.size() <= 240 &&
+             isValidGateway(data.preferredWallet) &&
+             data.walletNumber is string && data.walletNumber.size() <= 25 &&
+             data.kycStatus in ['unverified', 'pending', 'verified', 'rejected'] &&
+             data.creditLimit is int && data.creditLimit >= 0 && data.creditLimit <= 50000000 &&
+             data.totalBorrowed is int && data.totalBorrowed >= 0 &&
+             data.totalRepaid is int && data.totalRepaid >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLoanApplication(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.applicantName is string && data.applicantName.size() >= 1 && data.applicantName.size() <= 100 &&
+             data.applicantPhone is string && data.applicantPhone.size() >= 6 && data.applicantPhone.size() <= 25 &&
+             data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128 &&
+             data.productTitle is string && data.productTitle.size() >= 1 && data.productTitle.size() <= 80 &&
+             data.principalAmount is int && data.principalAmount >= 500 && data.principalAmount <= 10000000 &&
+             data.interestRateAnnual is number && data.interestRateAnnual >= 0 && data.interestRateAnnual <= 100 &&
+             data.tenureMonths is int && data.tenureMonths >= 1 && data.tenureMonths <= 120 &&
+             data.processingFee is int && data.processingFee >= 0 &&
+             data.monthlyEmi is int && data.monthlyEmi >= 1 &&
+             data.totalPayable is int && data.totalPayable >= data.principalAmount &&
+             data.paidAmount is int && data.paidAmount >= 0 &&
+             data.remainingAmount is int && data.remainingAmount >= 0 &&
+             data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 300 &&
+             isValidGateway(data.disbursementMethod) &&
+             data.disbursementNumber is string && data.disbursementNumber.size() >= 6 && data.disbursementNumber.size() <= 25 &&
+             data.status in ['pending', 'approved', 'disbursed', 'repaid', 'rejected', 'cancelled'] &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             (!('trxRef' in data) || (data.trxRef is string && data.trxRef.size() <= 100)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPaymentTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+             data.loanId is string && data.loanId.size() >= 1 && data.loanId.size() <= 128 &&
+             isValidGateway(data.gateway) &&
+             data.paymentType in ['repayment', 'processing_fee', 'disbursement'] &&
+             data.amount is int && data.amount >= 1 && data.amount <= 10000000 &&
+             data.senderNumber is string && data.senderNumber.size() <= 25 &&
+             data.gatewayPaymentId is string && data.gatewayPaymentId.size() <= 120 &&
+             data.trxId is string && data.trxId.size() <= 100 &&
+             data.gatewayMode in ['api_gateway', 'sandbox_api', 'manual_trx'] &&
+             data.status in ['initiated', 'submitted', 'verified', 'failed', 'rejected'] &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminRecord(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // ------------------------------------------------------------------
+    // /app_config/{configId}
+    // ------------------------------------------------------------------
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && configId == 'global';
+      allow list: if isSignedIn();
+
+      allow create, update: if isAdmin() &&
+                               configId == 'global' &&
+                               incoming().keys().hasAll([
+                                 'appName', 'tagline', 'noticeBanner', 'maintenanceEnabled',
+                                 'supportPhone', 'supportEmail', 'minCreditScore',
+                                 'processingFeePercent', 'lateFeePercent',
+                                 'bkashEnabled', 'bkashMerchantNumber', 'bkashMode',
+                                 'nagadEnabled', 'nagadMerchantNumber', 'nagadMode',
+                                 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'appName', 'tagline', 'noticeBanner', 'maintenanceEnabled',
+                                 'supportPhone', 'supportEmail', 'minCreditScore',
+                                 'processingFeePercent', 'lateFeePercent',
+                                 'bkashEnabled', 'bkashMerchantNumber', 'bkashMode', 'bkashCallbackBaseUrl',
+                                 'nagadEnabled', 'nagadMerchantNumber', 'nagadMode', 'nagadCallbackBaseUrl',
+                                 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().updatedBy == request.auth.uid &&
+                               isValidAppConfig(incoming());
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /loan_products/{productId}
+    // ------------------------------------------------------------------
+    match /loan_products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(productId) &&
+                       incoming().keys().hasAll([
+                         'title', 'description', 'minAmount', 'maxAmount',
+                         'interestRateAnnual', 'minTenureMonths', 'maxTenureMonths',
+                         'processingFeePercent', 'category', 'active', 'sortOrder',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'description', 'minAmount', 'maxAmount',
+                         'interestRateAnnual', 'minTenureMonths', 'maxTenureMonths',
+                         'processingFeePercent', 'category', 'active', 'sortOrder',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLoanProduct(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(productId) &&
+                       isValidLoanProduct(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'description', 'minAmount', 'maxAmount',
+                         'interestRateAnnual', 'minTenureMonths', 'maxTenureMonths',
+                         'processingFeePercent', 'category', 'active', 'sortOrder', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // ------------------------------------------------------------------
+    // /users/{userId}
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().kycStatus in ['unverified', 'pending'] &&
+                       incoming().creditLimit == 0 &&
+                       incoming().totalBorrowed == 0 &&
+                       incoming().totalRepaid == 0 &&
+                       incoming().keys().hasAll([
+                         'userId', 'fullName', 'email', 'phone', 'nidNumber',
+                         'occupation', 'monthlyIncome', 'address', 'preferredWallet',
+                         'walletNumber', 'kycStatus', 'creditLimit', 'totalBorrowed',
+                         'totalRepaid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'fullName', 'email', 'phone', 'nidNumber',
+                         'occupation', 'monthlyIncome', 'address', 'preferredWallet',
+                         'walletNumber', 'kycStatus', 'creditLimit', 'totalBorrowed',
+                         'totalRepaid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
+        // Action: Admin updates KYC, credit limit, or stats
+        (isAdmin() &&
+         incoming().userId == existing().userId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'fullName', 'phone', 'nidNumber', 'occupation', 'monthlyIncome',
+           'address', 'preferredWallet', 'walletNumber', 'kycStatus',
+           'creditLimit', 'totalBorrowed', 'totalRepaid', 'updatedAt'
+         ])) ||
+        // Action: Owner updates own profile/KYC submission (cannot self-verify or alter credit limit/stats)
+        (isOwner(userId) &&
+         incoming().userId == existing().userId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().creditLimit == existing().creditLimit &&
+         incoming().totalBorrowed == existing().totalBorrowed &&
+         incoming().totalRepaid == existing().totalRepaid &&
+         incoming().kycStatus in ['unverified', 'pending'] &&
+         existing().kycStatus != 'verified' &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'fullName', 'phone', 'nidNumber', 'occupation', 'monthlyIncome',
+           'address', 'preferredWallet', 'walletNumber', 'kycStatus', 'updatedAt'
+         ])) ||
+        // Action: Verified owner can update contact/wallet without altering kycStatus
+        (isOwner(userId) &&
+         incoming().userId == existing().userId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().kycStatus == existing().kycStatus &&
+         incoming().creditLimit == existing().creditLimit &&
+         incoming().totalBorrowed == existing().totalBorrowed &&
+         incoming().totalRepaid == existing().totalRepaid &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'phone', 'occupation', 'monthlyIncome', 'address',
+           'preferredWallet', 'walletNumber', 'updatedAt'
+         ]))
+      );
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /loans/{loanId}
+    // ------------------------------------------------------------------
+    match /loans/{loanId} {
+      allow get: if isValidId(loanId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(loanId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().paidAmount == 0 &&
+                       incoming().remainingAmount == incoming().totalPayable &&
+                       incoming().keys().hasAll([
+                         'userId', 'applicantName', 'applicantPhone', 'productId', 'productTitle',
+                         'principalAmount', 'interestRateAnnual', 'tenureMonths', 'processingFee',
+                         'monthlyEmi', 'totalPayable', 'paidAmount', 'remainingAmount', 'purpose',
+                         'disbursementMethod', 'disbursementNumber', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'applicantName', 'applicantPhone', 'productId', 'productTitle',
+                         'principalAmount', 'interestRateAnnual', 'tenureMonths', 'processingFee',
+                         'monthlyEmi', 'totalPayable', 'paidAmount', 'remainingAmount', 'purpose',
+                         'disbursementMethod', 'disbursementNumber', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLoanApplication(incoming()) &&
+                       exists(/databases/$(database)/documents/loan_products/$(incoming().productId));
+
+      allow update: if isSignedIn() && isValidId(loanId) && isValidLoanApplication(incoming()) && (
+        // Action: Admin manages loan lifecycle, disbursement, or repayment reconciliation
+        (isAdmin() &&
+         incoming().userId == existing().userId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'status', 'paidAmount', 'remainingAmount', 'adminNote', 'trxRef', 'updatedAt'
+         ])) ||
+        // Action: Owner cancels own pending loan only (terminal states locked)
+        (existing().userId == request.auth.uid &&
+         existing().status == 'pending' &&
+         incoming().status == 'cancelled' &&
+         incoming().userId == existing().userId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().paidAmount == existing().paidAmount &&
+         incoming().remainingAmount == existing().remainingAmount &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+      );
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /payments/{paymentId}
+    // ------------------------------------------------------------------
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(paymentId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().paymentType in ['repayment', 'processing_fee'] &&
+                       incoming().status in ['initiated', 'submitted'] &&
+                       incoming().keys().hasAll([
+                         'userId', 'userName', 'loanId', 'gateway', 'paymentType', 'amount',
+                         'senderNumber', 'gatewayPaymentId', 'trxId', 'gatewayMode', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userName', 'loanId', 'gateway', 'paymentType', 'amount',
+                         'senderNumber', 'gatewayPaymentId', 'trxId', 'gatewayMode', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPaymentTransaction(incoming()) &&
+                       exists(/databases/$(database)/documents/loans/$(incoming().loanId)) &&
+                       get(/databases/$(database)/documents/loans/$(incoming().loanId)).data.userId == request.auth.uid;
+
+      allow update: if isSignedIn() && isValidId(paymentId) && isValidPaymentTransaction(incoming()) && (
+        // Action: Admin verifies or rejects submitted payments
+        (isAdmin() &&
+         incoming().userId == existing().userId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'trxId', 'gatewayPaymentId', 'updatedAt'])) ||
+        // Action: Owner attaches gateway TrxID / paymentID to initiated payment and submits
+        (existing().userId == request.auth.uid &&
+         existing().status == 'initiated' &&
+         incoming().status in ['submitted', 'failed'] &&
+         incoming().userId == existing().userId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().amount == existing().amount &&
+         incoming().loanId == existing().loanId &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'senderNumber', 'gatewayPaymentId', 'trxId', 'status', 'updatedAt'
+         ]))
+      );
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /admins/{uid}
+    // ------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isBootstrapAdmin() &&
+                       isValidId(uid) &&
+                       incoming().uid == uid &&
+                       incoming().grantedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       isValidAdminRecord(incoming());
+
+      allow update, delete: if isBootstrapAdmin() && isValidId(uid);
+    }
+  }
+}
